@@ -185,18 +185,67 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
-      - name: 发布到 Release（可选）
+      # 不用 gh CLI：这里只把上游源码 checkout 到 src/，
+      # 仓库根没有 .git，gh release 会直接报 "not a git repository"。
+      - name: 上传内核到 Release
         if: inputs.release_tag != ''
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ inputs.release_tag }}
+          name: Agent2API Local ${{ inputs.release_tag }}
+          body: |
+            ## Agent2API Local ${{ inputs.release_tag }}
+
+            把 [Agent2API](https://github.com/aimod-cc/Agent2API) AI 网关装进手机。
+            无需 root、无需 Shizuku、无需 Termux。
+
+            ### 附件说明
+
+            | 文件 | 用途 |
+            | --- | --- |
+            | `agent2api-local-*.apk` | **普通用户装这个**，内核已在包内 |
+            | `agent2api-server-aarch64-musl` | 裸内核二进制，静态链接，给自定义构建用 |
+            | `agent2api-server-aarch64-musl.tar.gz` | 内核 + 面板静态文件，给 App 内热更新用 |
+
+            ### 这个 APK
+
+            | 项 | 值 |
+            | --- | --- |
+            | 内核 | 静态 musl，`execve` 直接跑，无动态依赖 |
+            | 签名 | `CN=Modder Hub` |
+            | R8 / lint | 均未开启 |
+            | 架构 | arm64-v8a |
+
+            ### 安装
+
+            ```bash
+            adb install -r agent2api-local-*.apk
+            ```
+
+            打开后等状态变「运行中」，主页有：
+
+            ```
+            接口前缀    http://127.0.0.1:3188/v1
+            API 密钥    sk-a2a-xxxxxxxx
+            ```
+
+            ### 已知限制
+
+            - 仅 arm64
+            - DNS 固定公共解析（223.5.5.5 等），内网域名解析不了
+            - 自动更新已关闭
+
+            文档见 [docs/](https://github.com/${{ github.repository }}/tree/main/docs)
+          files: |
+            dist/agent2api-server-aarch64-musl
+            dist/agent2api-server-aarch64-musl.tar.gz
+          # 只追加附件，不改已有的 body 和标题
+          append_body: false
+          fail_on_unmatched_files: false
+          draft: false
+          prerelease: false
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          TAG="${{ inputs.release_tag }}"
-          gh release view "$TAG" >/dev/null 2>&1 || \
-            gh release create "$TAG" --title "$TAG" --notes "静态 musl 构建（aarch64）"
-          gh release upload "$TAG" \
-            dist/agent2api-server-aarch64-musl \
-            dist/agent2api-server-aarch64-musl.tar.gz \
-            --clobber
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
   # ── 可选：产出 cdylib（.so）────────────────────────────────────
   build-so:
