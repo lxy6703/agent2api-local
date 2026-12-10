@@ -62,11 +62,16 @@ App 启动时把自带的内核跑起来，监听 `127.0.0.1:3188`，对外提�
 | 包名 | `com.agent2api.local` |
 | 语言 | Java（原生 UI 手写，无 Compose） |
 | compileSdk | 37 |
-| targetSdk | 28（见下方说明） |
+| targetSdk | 37（见下方说明） |
 | minSdk | 24 |
 | 内核 | `agent2api-server-aarch64-musl`，静态链接，48 MB |
 | 端口 | 3188（可在设置页改） |
 
-> **targetSdk 为什么是 28**：Android 10 起对 `exec` 私有目录里的可执行文件有 W^X 限制。
-> targetSdk 28 不受这条约束，静态 ELF 才能直接从 `nativeLibraryDir` 跑起来。降到 28
-> 是这类「本地二进制宿主」App 的常规做法（Termux 当年也是这么处理的）。
+> **targetSdk 37 为什么能跑**：Android 10 起对 targetSdk ≥ 29 的 App 实施 W^X 策略，
+> 禁止 `exec()` **可写目录**里的文件。我们的内核是完全静态的 musl ELF，直接放在
+> `nativeLibraryDir`（system 所有、只读），不需要复制到可写目录，也不依赖外部 loader，
+> 因此不受限制。真机（Android 13）实测网关正常启动、接口可访问。
+>
+> **前提是内核必须静态链接**。一旦换回动态链接 glibc 的版本（magpie 时代那套），
+> 就必须降回 28 —— 那种内核要先解压到 filesDir 再 exec，正好踩在 W^X 上。
+> Termux 的 F-Droid 版本钉 28 也是这个原因。

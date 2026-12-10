@@ -14,15 +14,21 @@ android {
 
     defaultConfig {
         applicationId "com.agent2api.local"
-        // Android 10+ refuses exec() on files inside an app's home directory
-        // for apps that target SDK 29 or newer (W^X policy,
-        // developer.android.com/about/versions/10/behavior-changes-all
-        // #execute-permission). Magpie is a server: it has to exec its own
-        // binary, so it stays at 28 — the same reason Termux's F-Droid build
-        // is pinned at 28. GatewayService additionally tries
-        // /system/bin/linker64 as a fallback, so a newer targetSdk would
-        // still work on most devices.
-        targetSdk 28
+        // targetSdk 37 —— 实测可用，不需要钉在 28。
+        //
+        // 背景：Android 10 起对 targetSdk ≥ 29 的 App 实施 W^X 策略，
+        // 禁止 exec() 位于「App 可写目录」里的文件。magpie 时代内核是
+        // 动态链接 glibc 的，必须先解压到 filesDir 再 exec，所以只能钉 28
+        // （Termux 的 F-Droid 版同样钉在 28）。
+        //
+        // 现在的内核是**完全静态的 musl ELF**，直接躺在
+        // nativeLibraryDir（/data/app/.../lib/arm64/，system 所有、只读），
+        // 既不用复制到可写目录，也不需要自带 loader。W^X 限制的对象是
+        // 可写目录，这里的路径不在其管辖范围。
+        //
+        // 已在真机（Android 13，API 33）实测：targetSdk 37 下网关正常启动、
+        // 接口可访问、插件可加载。若将来改回动态链接内核，必须降回 28。
+        targetSdk 37
         minSdk 24
 
         versionCode 18231

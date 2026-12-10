@@ -160,7 +160,7 @@ There is no dynamic section in this file.
 
 ```gradle
 packagingOptions { jniLibs { useLegacyPackaging true } }  // ★ 否则 lib 目录是空的
-defaultConfig { targetSdk 28 }                            // ★ 否则 exec 被 W^X 挡住
+defaultConfig { targetSdk 37 }                            // 静态内核不受 W^X 限制
 ```
 
 换内核就是替换 `app/src/main/jniLibs/arm64-v8a/liba2acore.so`，详见
@@ -177,12 +177,17 @@ defaultConfig { targetSdk 28 }                            // ★ 否则 exec 被
 |---|---|
 | 包名 | `com.agent2api.local` |
 | 语言 | Java（原生 UI 手写，无 Compose） |
-| compileSdk / targetSdk / minSdk | 37 / 28 / 24 |
+| compileSdk / targetSdk / minSdk | 37 / 37 / 24 |
 | 内核 | `agent2api-server-aarch64-musl`，静态链接，48 MB |
 | 默认端口 | 3188 |
 
-> `targetSdk 28` 不是随便定的：Android 10 起对 `exec` 私有目录里的可执行文件有
-> W^X 限制，28 不受这条约束。这是「本地二进制宿主」类 App 的常规做法。
+> **targetSdk 37 为什么能跑**：Android 10 起对 targetSdk ≥ 29 的 App 实施 W^X 策略，
+> 禁止 `exec()` 位于**可写目录**里的文件。我们的内核是完全静态的 musl ELF，直接躺在
+> `nativeLibraryDir`（system 所有、只读），既不用复制到可写目录也不需要自带 loader，
+> 所以不受这条限制。真机（Android 13）实测正常。
+>
+> 若是动态链接 glibc 的内核（magpie 时代那套），就必须先解压到 filesDir 再 exec，
+> 那时才必须钉在 28 —— Termux 的 F-Droid 版也是这个原因钉 28。
 
 ---
 
