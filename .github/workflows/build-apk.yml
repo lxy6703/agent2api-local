@@ -166,7 +166,7 @@ jobs:
           if [ "${{ inputs.build_type }}" = "debug" ]; then
             ./gradlew --stacktrace --no-daemon assembleDebug -x lint
           else
-            ./gradlew --stacktrace --no-daemon assembleRelease -x lint -x lintVitalRelease
+            ./gradlew --stacktrace --no-daemon assembleRelease -x lint
           fi
 
       - name: 收集与校验产物
