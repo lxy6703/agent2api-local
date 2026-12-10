@@ -143,11 +143,17 @@ jobs:
           # zigbuild 自动用 zig cc 编 C 依赖（jemalloc / ring / sqlite），
           # 并链接到 musl 静态库上
           cargo zigbuild --release --target aarch64-unknown-linux-musl -p agent2api-server 2>&1 | tail -50
-          ls -lh ../../../target/aarch64-unknown-linux-musl/release/agent2api-server
+
+          # 把产物路径写进 GITHUB_ENV，后续步骤（工作目录是仓库根）直接用绝对路径，
+          # 免得反复数 ../ 层级数错。
+          BIN="$(cd ../../../target/aarch64-unknown-linux-musl/release && pwd)/agent2api-server"
+          echo "KERNEL_BIN=$BIN" >> "$GITHUB_ENV"
+          ls -lh "$BIN"
 
       - name: 校验是静态 ELF
         run: |
-          BIN=../../../target/aarch64-unknown-linux-musl/release/agent2api-server
+          BIN="${KERNEL_BIN:?上一步没设 KERNEL_BIN}"
+          ls -lh "$BIN" || { echo "::error::找不到编译产物"; find src -name 'agent2api-server' -type f | head; exit 1; }
           file "$BIN"
           if readelf -l "$BIN" | grep -q INTERP; then
             echo "::error::产物不是静态的，含 INTERP 段"
@@ -159,7 +165,7 @@ jobs:
 
       - name: 打包（内核 + ui）
         run: |
-          BIN=../../../target/aarch64-unknown-linux-musl/release/agent2api-server
+          BIN="${KERNEL_BIN:?KERNEL_BIN 未设置}"
           rm -rf dist && mkdir -p dist/pkg
           cp "$BIN" dist/pkg/agent2api-server
           chmod 755 dist/pkg/agent2api-server
