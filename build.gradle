@@ -1,0 +1,40 @@
+// Magpie for Android — the Go gateway, wrapped in a WebView.
+//
+// Build:   ./gradlew :app:assembleDebug
+// Output:  app/build/outputs/apk/debug/app-debug.apk
+//
+// See README.md for the full picture (what the wrapper does, why
+// targetSdk is 28, how the binary is extracted and run).
+
+// ==== port: KGP version pin ====
+buildscript {
+    configurations.classpath {
+        resolutionStrategy.eachDependency { d ->
+            // AGP 9 内部依赖 KGP 2.2.10，本机离线缓存只完整保留了 2.4.21。
+            // 只钉 KGP 自身这一族，不动 kotlin-stdlib / kotlin-reflect（AGP 在用 2.2.10）。
+            def kgpFamily = ["kotlin-gradle-plugin", "kotlin-gradle-plugin-api", "kotlin-gradle-plugin-model", "kotlin-gradle-plugin-idea", "kotlin-gradle-plugin-idea-proto", "kotlin-gradle-plugin-annotations", "kotlin-klib-commonizer-api", "kotlin-build-statistics", "kotlin-compiler-runner", "kotlin-daemon-client", "kotlin-util-klib", "kotlin-util-klib-metadata", "kotlin-util-io", "kotlin-tooling-core", "kotlin-native-utils", "abi-tools-api", "kotlin-build-tools-api", "kotlin-build-tools-impl", "kotlin-build-tools-compat", "kotlin-build-tools-cri-impl", "fus-statistics-gradle-plugin", "kotlin-compose-compiler-plugin-embeddable", "kotlin-compiler-embeddable", "kotlin-daemon-embeddable", "kotlin-script-runtime", "kotlin-serialization", "kotlin-serialization-compiler-plugin-embeddable", "kotlin-gradle-plugins-bom", "compose-compiler-gradle-plugin"]
+            if (d.requested.group == "org.jetbrains.kotlin" && kgpFamily.contains(d.requested.name)) {
+                d.useVersion("2.4.21")
+            }
+        }
+    }
+}
+
+plugins {
+    id 'com.android.application' version '9.5.2' apply false
+}
+
+// 子模块若自己声明了插件版本，其 buildscript classpath 独立解析，
+// 根上的 buildscript 管不到 → 用 allprojects 兜住
+allprojects {
+    buildscript {
+        configurations.classpath {
+            resolutionStrategy.eachDependency {
+                if (requested.group == "org.jetbrains.kotlin" &&
+                    requested.name in setOf("kotlin-gradle-plugin", "kotlin-gradle-plugin-api", "kotlin-gradle-plugin-model", "kotlin-gradle-plugin-idea", "kotlin-gradle-plugin-idea-proto", "kotlin-gradle-plugin-annotations", "kotlin-klib-commonizer-api", "kotlin-build-statistics", "kotlin-compiler-runner", "kotlin-daemon-client", "kotlin-util-klib", "kotlin-util-klib-metadata", "kotlin-util-io", "kotlin-tooling-core", "kotlin-native-utils", "abi-tools-api", "kotlin-build-tools-api", "kotlin-build-tools-impl", "kotlin-build-tools-compat", "kotlin-build-tools-cri-impl", "fus-statistics-gradle-plugin", "kotlin-compose-compiler-plugin-embeddable", "kotlin-compiler-embeddable", "kotlin-daemon-embeddable", "kotlin-script-runtime", "kotlin-serialization", "kotlin-serialization-compiler-plugin-embeddable", "kotlin-gradle-plugins-bom", "compose-compiler-gradle-plugin")) {
+                    useVersion("2.4.21")
+                }
+            }
+        }
+    }
+}

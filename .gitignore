@@ -1,0 +1,35 @@
+# 构建产物
+build/
+app/build/
+.gradle/
+*.apk
+*.aab
+*.ap_
+*.dex
+*.class
+
+# 本机环境配置
+local.properties
+
+# 签名密钥（绝不能提交，CI 用 secrets 注入）
+*.jks
+*.keystore
+*.key
+
+# IDE
+.idea/
+*.iml
+.vscode/
+.DS_Store
+
+# 日志与临时
+*.log
+*.hprof
+captures/
+.cxx/
+
+# 旧版 magpie 截图（界面对不上）
+screenshots/
+
+# 注意：本仓库要包含内核 liba2acore.so（48MB），下面不做排除。
+# 本地工程那份是排除的，因为本地用 jniLibs 直接构建，不需要进 git。

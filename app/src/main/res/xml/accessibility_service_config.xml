@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 无障碍防冻结通道：只为拿「辅助用户」身份做保活。
+     canRetrieveWindowContent=false 表示不读屏；事件只要 typeWindowStateChanged（最小集）。 -->
+<accessibility-service xmlns:android="http://schemas.android.com/apk/res/android"
+    android:accessibilityEventTypes="typeWindowStateChanged"
+    android:accessibilityFeedbackType="feedbackGeneric"
+    android:accessibilityFlags="flagDefault"
+    android:canRetrieveWindowContent="false"
+    android:description="@string/accessibility_keepalive_desc"
+    android:notificationTimeout="100" />

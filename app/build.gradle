@@ -1,0 +1,123 @@
+plugins {
+    id 'com.android.application'
+}
+
+// The Go binary built by scripts/build-magpie.sh is copied into
+// src/main/assets/bin/magpie by scripts/sync-binary.sh. It is a fully
+// static, CGO-free ELF for android/arm64.
+
+android {
+    namespace 'com.agent2api.local'
+    compileSdk 37
+    compileSdkMinor 0
+    buildToolsVersion "37.0.0"
+
+    defaultConfig {
+        applicationId "com.agent2api.local"
+        // Android 10+ refuses exec() on files inside an app's home directory
+        // for apps that target SDK 29 or newer (W^X policy,
+        // developer.android.com/about/versions/10/behavior-changes-all
+        // #execute-permission). Magpie is a server: it has to exec its own
+        // binary, so it stays at 28 — the same reason Termux's F-Droid build
+        // is pinned at 28. GatewayService additionally tries
+        // /system/bin/linker64 as a fallback, so a newer targetSdk would
+        // still work on most devices.
+        targetSdk 28
+        minSdk 24
+
+        versionCode 18231
+        versionName "1.8.231"
+        resValue "string", "default_port", "3188"
+    }
+
+    // AGP 9 起 resValues 默认关闭；工程用 resValue 生成 default_port
+    buildFeatures {
+        resValues true
+    }
+
+    // 签名配置：从环境变量读（CI 用 secrets 注入），
+    // 本地没有这些变量就跳过，不阻断 debug 构建。
+    signingConfigs {
+        release {
+            def ksPath = System.getenv("KEYSTORE_PATH") ?: ""
+            if (ksPath && new File(ksPath).exists()) {
+                storeFile file(ksPath)
+                storePassword System.getenv("KEYSTORE_PASSWORD") ?: ""
+                keyAlias System.getenv("KEY_ALIAS") ?: ""
+                keyPassword System.getenv("KEY_PASSWORD") ?: ""
+            }
+        }
+    }
+
+    buildTypes {
+        debug {
+            debuggable true
+            jniDebuggable true
+            versionNameSuffix "-debug"
+        }
+        release {
+            debuggable false
+            // 不混淆、不裁资源：这个壳的 UI 是手写反射较多，混淆后
+            // 容易出现「找不到 View / 主题资源被裁」的问题，收益不值这个风险。
+            minifyEnabled false
+            shrinkResources false
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+            // 只在配了 keystore 时才用 release 签名，否则退回 debug
+            // （本地没密钥也能构建出可用的包，CI 上才有正式签名）
+            if (System.getenv("KEYSTORE_PATH")) {
+                signingConfig signingConfigs.release
+            }
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    // Nothing native ships as a JNI lib; the Go binary lives in assets/.
+    packagingOptions {
+        jniLibs {
+            // true: 把 .so 解压到 nativeLibraryDir，才能在磁盘上 exec（ARTEX 同款做法）
+            useLegacyPackaging true
+        }
+    }
+
+    lint {
+        abortOnError false
+        checkReleaseBuilds false
+        checkDependencies false
+        warningsAsErrors false
+    }
+
+    // The ~50 MB ELF in assets/ is stored uncompressed so the first-run
+    // extraction is a fast copy instead of a decompression pass.
+    aaptOptions {
+        // a2a：Agent2API 内核 + glibc 运行包，必须原样存放（解压后直接 exec/mmap，不能走 deflate）
+        noCompress "bin", "bins", "sobin"
+    }
+}
+
+// [port] AGP 9 默认把 kotlin-stdlib 加进 app 运行时依赖；本模块纯 Java（无 .kt），
+// 排除掉。否则 classes.dex 会变成整个 Kotlin 标准库（实测 2KB -> 2.6MB），
+// 且装进 BlackBox 这类容器会报 Binder invocation to an incorrect interface。
+configurations.configureEach {
+    exclude group: 'org.jetbrains.kotlin', module: 'kotlin-stdlib'
+    exclude group: 'org.jetbrains.kotlin', module: 'kotlin-reflect'
+}
+
+dependencies {
+    // 工程自带 4 个 Shizuku jar（原本没有 dependencies 块，源码编译不到 rikka.shizuku）
+    implementation fileTree(dir: 'libs', include: ['*.jar'])
+}
+
+// ★ 彻底禁用 lint 任务。
+//
+// 只设 android { lint { ... } } 那几项只是「不运行检查」，lint* 任务仍然
+// 会被注册并可能在 assembleRelease 时被拉起。而 AGP 的 lint 是 Kotlin 写的，
+// 它的类加载器要 kotlin-stdlib —— 若工程全局排除了 kotlin-stdlib，
+// lint 会在 build service 关闭阶段抛 NoClassDefFoundError，
+// 表现为 BUILD FAILED 却没有任何编译错误。
+//
+// 这一行把 lint* 整体关掉，从根上消除风险。
+tasks.matching { it.name.startsWith('lint') }.configureEach { enabled = false }

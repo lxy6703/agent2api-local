@@ -1,0 +1,182 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Agent2API Local</string>
+
+    <!-- A2aService 通知与状态 -->
+    <string name="a2a_channel">Agent2API 网关</string>
+    <string name="a2a_running">网关运行中</string>
+    <string name="a2a_starting">正在启动网关…</string>
+    <string name="a2a_stopped">网关已停止</string>
+    <string name="a2a_failed">网关启动失败，点开查看日志</string>
+
+    <string name="web_ui_title">网页界面</string>
+    <string name="status_starting">正在启动网关…</string>
+    <string name="status_not_answering">网关没有响应</string>
+    <string name="status_not_running">网关没有在运行</string>
+    <string name="status_show_log">查看日志</string>
+    <string name="status_settings">设置</string>
+    <string name="status_retry">重试</string>
+
+    <string name="settings_title">设置</string>
+    <string name="settings_gateway_port">网关端口</string>
+    <string name="settings_gateway_port_hint">3188 是本应用的默认端口；端口需 ≥1024（小于 1024 为系统保留，会回退默认）</string>
+    <string name="settings_lan">允许局域网访问</string>
+    <string name="settings_lan_hint">同一 Wi-Fi 下的其他设备可以连上这台手机的网关</string>
+    <string name="settings_update_feed">更新源</string>
+    <string name="settings_update_feed_hint">留空则使用 magpie 官方源</string>
+    <string name="settings_save">保存并重启</string>
+    <string name="settings_restart_now">立即重启网关</string>
+    <string name="settings_save_feed">保存更新设置</string>
+    <string name="settings_feed_saved">已保存，下次检查时生效</string>
+
+    <string name="header_starting">启动中…</string>
+    <string name="header_running">运行中</string>
+    <string name="header_stopped">已停止</string>
+
+
+    <string name="act_settings">设置</string>
+
+    <string name="about_app">Magpie for Android</string>
+    <string name="about_upstream">magpie 官方项目</string>
+    <string name="about_repo_url">github.com/yetone/magpie</string>
+    <string name="about_author">APK 移植制作者</string>
+    <string name="about_author_name_text">酷安 @图图没耳朵</string>
+    <string name="about_author_url_text">coolapk.com/u/1642567</string>
+    <string name="about_license_text">magpie 核心：Copyright © 2026 yetone · MIT License</string>
+    <string name="about_unofficial">非官方移植，与 yetone 无关；出问题先看菜单里的日志</string>
+    <string name="about_ai">由 AI 辅助完成</string>
+    <string name="about_notice">查看 magpie MIT 许可证全文</string>
+
+    <string name="settings_units">数字单位</string>
+    <string name="settings_units_hint">用量、请求数这类大数字用哪种缩写</string>
+    <string name="settings_units_en">英文（K / M / B）</string>
+    <string name="settings_units_zh">中文（万 / 亿）</string>
+    <string name="settings_appearance">外观</string>
+    <string name="settings_appearance_hint">深色 / 浅色 / 跟随系统，改完立刻生效</string>
+    <string name="settings_theme_system">跟随系统</string>
+    <string name="settings_theme_dark">深色</string>
+    <string name="settings_theme_light">浅色</string>
+
+    <string name="update_title">更新</string>
+    <string name="update_current">当前版本</string>
+    <string name="update_latest">最新版本</string>
+    <string name="update_unknown">…</string>
+    <string name="update_never">还没检查过。点下面的按钮问一次 GitHub。</string>
+    <string name="update_check">检查更新</string>
+    <string name="update_now">下载并安装</string>
+    <string name="update_page">打开发布页</string>
+    <string name="update_rollback">回滚到上一个版本</string>
+    <string name="update_notes">更新说明</string>
+    <string name="update_checking">正在检查更新…</string>
+    <string name="update_up_to_date">已是最新版本</string>
+    <string name="update_available">有新版本，可以下载</string>
+    <string name="update_done">已更新，正在重启网关…</string>
+    <string name="update_rollback_done">已回滚，正在重启网关…</string>
+    <string name="update_confirm_rollback">把 magpie 换回上一个版本？</string>
+    <string name="update_working">正在更新，别切走太久…</string>
+    <string name="act_marvis_paste">粘贴 Marvis 授权回调</string>
+    <string name="plugin_importing">正在导入插件…</string>
+    <string name="plugin_import_failed">导入失败：%1$s</string>
+    <string name="plugin_confirm_title">导入本地插件</string>
+    <string name="plugin_confirm_msg">要导入文件夹「%1$s」吗？导入后会拷进 App 沙箱并交给 magpie 加载。</string>
+    <string name="plugin_confirm_ok">导入</string>
+    <string name="plugin_pick_title">选择要导入的插件</string>
+    <string name="plugin_import_selected">导入勾选的插件</string>
+    <string name="plugin_none_selected">请先勾选要导入的插件</string>
+    <string name="plugin_import_ok_count">已导入 %1$d 个插件</string>
+    <string name="plugin_import_partial">成功 %1$d 个：\n%2$s</string>
+    <string name="marvis_paste_help">先在浏览器里完成 QQ 授权，页面跳转后复制地址栏里整条以 https://yybadaccess.3g.qq.com/marvis_client_login/marvis_oauth 开头的 URL（必须带 code=）</string>
+    <string name="marvis_paste_hint">https://yybadaccess.3g.qq.com/marvis_client_login/marvis_oauth?login_type=QC&amp;code=…</string>
+    <string name="marvis_paste_ok">提交</string>
+    <string name="marvis_paste_done">已交给 magpie，正在换登录态（最多等 10 分钟）</string>
+    <string name="marvis_paste_failed">写不进去：magpie 的 HOME 目录不可用</string>
+    <string name="shell_update_title">App 更新</string>
+    <string name="shell_update_available">发现新版本 %1$s，点「去下载」打开 GitHub Release 页手动下载安装。</string>
+    <string name="shell_update_latest">已是最新版（%1$s）</string>
+    <string name="shell_update_failed">检查失败：%1$s</string>
+    <string name="shell_update_go">去下载</string>
+    <string name="lan_security">地址和密钥只在同一 Wi-Fi 内有效；别把它们发给不在这个网络里的人。</string>
+    <string name="web_restarted">页面进程被系统回收，已重新加载</string>
+    <string name="web_render_crashed">页面渲染进程崩溃，已重新加载</string>
+    <string name="settings_web_memory">后台释放管理页面内存</string>
+    <string name="settings_web_memory_hint">离开 App 一段时间后关闭管理页面 WebView，网关和 AI 请求继续运行。回来时页面会重新加载，未保存的网页编辑内容可能丢失。</string>
+    <string name="settings_web_never">从不释放</string>
+    <string name="settings_web_10">后台 10 分钟后释放</string>
+    <string name="settings_web_15">后台 15 分钟后释放</string>
+    <string name="settings_web_30">后台 30 分钟后释放</string>
+    <string name="settings_web_custom">自定义时间</string>
+    <string name="settings_web_custom_hint">输入分钟数（1–1440）</string>
+    <string name="settings_web_custom_invalid">请输入 1 到 1440 之间的分钟数</string>
+    <string name="settings_background_guide">后台运行检查</string>
+    <string name="settings_background_guide_hint">开启通知和取消电池优化能让你看到网关异常重启提示，并减少系统限制后台网关的概率。系统仍可能在内存紧张时回收页面。</string>
+    <string name="settings_open_notifications">打开通知设置</string>
+    <string name="settings_open_battery">打开电池优化设置</string>
+    <string name="background_guide_title">让网关在后台更稳定</string>
+    <string name="background_guide_intro">Magpie 网关会通过前台服务继续运行。下面两项可减少系统在熄屏或内存紧张时限制它的概率；不会保证永不被系统回收。</string>
+    <string name="background_guide_notifications">通知权限</string>
+    <string name="background_guide_notifications_hint">允许通知后，网关运行状态和连续异常重启提示才会显示。</string>
+    <string name="background_guide_battery">电池优化 → 设为「无限制」</string>
+    <string name="background_guide_battery_hint">小米 / 澎湃OS 的省电策略会在 App 退到后台约 40 秒后冻结整个进程组：网关端口还在监听、通知也还在，但代码一行都不执行，AI 智能体会一直卡在「正在思考」，直到你手动点开 App。把这台手机的 Magpie 设成「无限制」实测能避免。</string>
+    <string name="background_guide_xiaomi">小米 / 澎湃OS 额外步骤</string>
+    <string name="background_guide_xiaomi_hint">除了「无限制」，还要：允许自启动；在最近任务里下拉锁定 Magpie；省电策略里关掉「智能省电」对这个应用的自动管理。不设的后果就是上面那段：退后台久了网关被冻结，智能体卡住。</string>
+    <string name="background_guide_open">去设置</string>
+    <string name="background_guide_later">以后再说</string>
+    <string name="background_guide_never">不再提示</string>
+    <string name="background_guide_done">完成</string>
+    <string name="settings_open_background_guide">打开后台运行引导</string>
+    <string name="settings_stable_channel">稳定版更新渠道</string>
+    <string name="settings_stable_channel_hint">开启：只推送发布满三天后的稳定版；关闭：每个版本都推送（含紧急修复）。只影响 magpie 内核的检查更新，自定义更新源不受影响。</string>
+
+    <!-- 更新设置（独立入口） -->
+    <string name="update_settings_title">更新设置</string>
+    <string name="update_settings_core_channel">magpie 内核更新渠道</string>
+    <string name="update_settings_core_stable">稳定版</string>
+    <string name="update_settings_core_test">测试版</string>
+    <string name="update_settings_core_hint">稳定版只推送发布满三天的版本；测试版每个版本都推（含紧急修复）。</string>
+    <string name="update_settings_shell_channel">壳软件更新渠道</string>
+    <string name="update_settings_shell_stable">稳定版</string>
+    <string name="update_settings_shell_test">测试版</string>
+    <string name="update_settings_shell_hint">稳定版只推送正式 Release；测试版包含预发布（prerelease）版本。</string>
+    <string name="update_settings_core_feed">magpie 内核更新源</string>
+    <string name="update_settings_core_feed_hint">留空用默认更新源；自定义源优先级最高。</string>
+    <string name="update_settings_shell_mirror">壳软件下载镜像</string>
+    <string name="update_settings_shell_mirror_hint">国内直连 GitHub 困难时选一个镜像前缀。</string>
+    <string name="update_settings_save_restart">保存并重启</string>
+    <string name="update_settings_saved">已保存，正在重启 App…</string>
+
+    <!-- 壳（APK）自更新：方案一 App 内下载 + 系统安装器，镜像选择，蓝奏云入口 -->
+    <string name="shell_update_available_download">发现新版本 %1$s（下载源：%2$s），点「下载并安装」在 App 内直接更新。</string>
+    <string name="shell_download_install">下载并安装</string>
+    <string name="shell_open_page">打开发布页</string>
+    <string name="shell_mirror_official">GitHub 官方</string>
+    <string name="shell_downloading">正在下载新版本…</string>
+    <string name="shell_download_failed">下载失败：%1$s</string>
+    <string name="shell_install_failed">拉起安装器失败</string>
+    <string name="shell_need_unknown_source">需要允许本 App 安装未知应用，才能 App 内更新。</string>
+    <string name="shell_go_settings">去开启</string>
+    <string name="shell_update_auto_found">发现新版本 %1$s，是否现在下载安装？</string>
+    <string name="settings_shell_update">App 更新</string>
+    <string name="settings_shell_auto_check">自动检查更新</string>
+    <string name="settings_shell_auto_check_hint">每天检查一次，有新版本弹提醒；关闭后只在手动检查时才提示</string>
+    <string name="settings_shell_mirror">下载镜像</string>
+    <string name="settings_shell_mirror_hint">GitHub 直连慢或连不上时选国内加速镜像，也可以手动添加自定义镜像前缀</string>
+    <string name="settings_shell_add_mirror">添加自定义镜像</string>
+    <string name="settings_shell_lanzou">蓝奏云更新</string>
+    <string name="shell_mirror_dialog_title">选择下载镜像</string>
+    <string name="shell_mirror_add_title">添加自定义镜像</string>
+    <string name="shell_mirror_add_hint">输入镜像前缀（拼在 GitHub 直链前面），例如 https://example.com/</string>
+    <string name="shell_lanzou_hint">蓝奏云下载（密码 %1$s），点此打开</string>
+    <string name="shell_lanzou_url">https://wwbcx.lanzout.com/b0rbkmqxa</string>
+    <string name="shell_lanzou_password">9vgx</string>
+    <string name="lanzou_pwd_copied">密码 %1$s 已复制，正在打开蓝奏云</string>
+    <string name="update_local_newer">当前版本比更新源更新（源上最新 %1$s），可手动安装源上的版本</string>
+    <string name="update_change_source">更换更新源</string>
+    <string name="update_tip_on">内核更新提示：已开启（点击关闭）</string>
+    <string name="update_tip_off">内核更新提示：已关闭（点击开启）</string>
+    <string name="update_test_source">测试当前更新源</string>
+    <string name="update_test_result">更新源测试</string>
+    <string name="update_testing">测试中…</string>
+    <string name="update_mirror_switched">已切换：%1$s</string>
+    <string name="update_mirror_test">测</string>
+    <string name="accessibility_keepalive_desc">仅用于让系统保持本软件在后台运行。此服务不读取屏幕内容、不监听按键、不收集任何信息。</string>
+</resources>

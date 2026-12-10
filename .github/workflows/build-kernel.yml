@@ -1,0 +1,260 @@
+name: build-kernel
+
+# 只做一件事：把 Agent2API 服务端编译成 **完全静态** 的 aarch64 二进制。
+#
+# ── 为什么只要静态 ────────────────────────────────────────────
+# 官方发的 agent2api-server-linux-arm64 是动态链接 glibc 的 PIE，放到 Android
+# 上必须自带一整套 glibc + proot 才能跑（App 进程的 seccomp 会把 glibc 的
+# 某些 syscall 直接 SIGSYS）。静态 musl 版没有动态依赖，能省掉一整层。
+#
+# ── 为什么在 x86 runner 上交叉编译 ────────────────────────────
+# ubuntu-24.04-arm 这种 ARM runner 对公开仓库的可用性不稳定，用 x86 runner +
+# aarch64-linux-musl 交叉工具链更可靠，也更快（x86 runner 池子大）。
+#
+# ── 触发方式 ─────────────────────────────────────────────────
+# 只有 workflow_dispatch（手动）。不响应 push / PR / tag / schedule，
+# 避免上游一提交就白烧 CI 分钟数。
+#
+# ── 产物 ─────────────────────────────────────────────────────
+#   agent2api-server-aarch64-musl          裸二进制（静态，直接可 exec）
+#   agent2api-server-aarch64-musl.tar.gz   内核 + ui/（给 App 内更新用）
+
+on:
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: '可选：发布到哪个 tag（留空则只上传 artifact）'
+        required: false
+        default: ''
+      upstream_ref:
+        description: 'Agent2API 上游的分支 / tag / commit（留空取默认分支）'
+        required: false
+        default: ''
+      make_so:
+        description: '额外产出 libagent2api.so（cdylib，实验性）'
+        type: boolean
+        required: false
+        default: false
+
+permissions:
+  contents: write
+
+env:
+  CARGO_TERM_COLOR: always
+  TARGET: aarch64-unknown-linux-musl
+  # 交叉工具链前缀
+  CROSS: aarch64-linux-musl
+
+jobs:
+  build:
+    name: static aarch64-musl
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+
+    steps:
+      # 这个 workflow 编的是 Agent2API 上游的 Rust 源码，
+      # 不是本仓库 —— 本仓库只是 App 外壳 + 构建脚本。
+      - name: 检出 Agent2API 上游
+        uses: actions/checkout@v4
+        with:
+          repository: aimod-cc/Agent2API
+          path: src
+          # 想钉版本就填 commit sha 或 tag，留空取默认分支
+          ref: ${{ inputs.upstream_ref }}
+
+      - name: 装 Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-unknown-linux-musl
+
+      - name: 装 zig（做 C 交叉编译器）
+        run: |
+          # 为什么用 zig：它自带 musl libc 与各架构 crt 文件，一条命令就能
+          # 编译 aarch64-musl 的 C 代码。apt 里没有 aarch64 版 musl-gcc，
+          # musl.cc 又连不通；用 glibc 的 aarch64-linux-gnu-gcc 编 C 会在链接
+          # 阶段炸在 __memmove_chk / stat64 这些 glibc 专有符号上（实测）。
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends xz-utils curl
+          ZIG_VER=0.13.0
+          curl -sSL -o /tmp/zig.tar.xz \
+            "https://ziglang.org/download/${ZIG_VER}/zig-linux-x86_64-${ZIG_VER}.tar.xz"
+          sudo tar xJf /tmp/zig.tar.xz -C /opt
+          sudo ln -sf /opt/zig-linux-x86_64-${ZIG_VER}/zig /usr/local/bin/zig
+          zig version
+
+      - name: 给 zig 内置 musl 打 DNS 补丁
+        run: |
+          # ── 为什么必须打这个补丁 ─────────────────────────────────────
+          # musl 的 getaddrinfo 只读编译期常量 "/etc/resolv.conf"。
+          # Android 上 /etc -> /system/etc 是只读分区，且**没有这个文件**；
+          # 读不到就退回 127.0.0.1:53 / ::1:53，而普通 App 绑不了 53
+          # （/proc/sys/net/ipv4/ip_unprivileged_port_start = 1024）。
+          # 结果：所有出网请求都报
+          #   failed to lookup address information: Try again
+          #
+          # 解法：把路径改成先读环境变量 AGENT2API_RESOLV_CONF，
+          # 没设才用默认。App 启动时把系统 DNS（ConnectivityManager 拿到的）
+          # 写进一个可写文件，再把环境变量指过去。
+          #
+          # 只动 musl，不碰 Agent2API 源码 —— 上游更新不用重新打补丁。
+          # 改完 zig 会因为它自己的构建缓存 key 变了而**重新编译 musl**，
+          # 不需要单独编 libc.a。
+          F=/opt/zig-linux-x86_64-0.13.0/lib/libc/musl/src/network/resolvconf.c
+          echo "=== 补丁前 ==="
+          sed -n '19,24p' "$F"
+          sudo cp -v "$F" "$F.orig"
+          sudo python3 - "$F" <<'PYEOF'
+          import sys, pathlib
+          p = pathlib.Path(sys.argv[1])
+          s = p.read_text()
+          old = '\tf = __fopen_rb_ca("/etc/resolv.conf", &_f, _buf, sizeof _buf);'
+          new = ('\t/* Agent2API patch: Android 上 /etc 只读且没有 resolv.conf，\n'
+                 '\t   静态 musl 读不到就退回 127.0.0.1:53（无人监听），\n'
+                 '\t   导致所有域名解析失败。改成优先读环境变量。 */\n'
+                 '\tconst char *rc = getenv("AGENT2API_RESOLV_CONF");\n'
+                 '\tf = __fopen_rb_ca(rc && *rc ? rc : "/etc/resolv.conf", &_f, _buf, sizeof _buf);')
+          if old not in s:
+              print("!! 没找到目标行"); sys.exit(1)
+          s = s.replace(old, new, 1)
+          p.write_text(s)
+          print("OK: 已打补丁")
+          PYEOF
+          echo "=== 补丁后 ==="
+          grep -n "AGENT2API_RESOLV_CONF" "$F"
+
+      - name: 装 cargo-zigbuild
+        run: |
+          cargo install --locked cargo-zigbuild
+          cargo zigbuild --version || true
+
+      - name: 缓存 cargo
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: ${{ runner.os }}-x86-aarch64-musl-${{ hashFiles('**/Cargo.lock') }}
+          restore-keys: ${{ runner.os }}-x86-aarch64-musl-
+
+      - name: 编译（静态）
+        working-directory: src/desktop-tauri/src-tauri/server
+        run: |
+          # zigbuild 自动用 zig cc 编 C 依赖（jemalloc / ring / sqlite），
+          # 并链接到 musl 静态库上
+          cargo zigbuild --release --target aarch64-unknown-linux-musl -p agent2api-server 2>&1 | tail -50
+          ls -lh src/target/aarch64-unknown-linux-musl/release/agent2api-server
+
+      - name: 校验是静态 ELF
+        run: |
+          BIN=src/target/aarch64-unknown-linux-musl/release/agent2api-server
+          file "$BIN"
+          if readelf -l "$BIN" | grep -q INTERP; then
+            echo "::error::产物不是静态的，含 INTERP 段"
+            readelf -l "$BIN" | grep INTERP
+            exit 1
+          fi
+          echo "OK: 无 INTERP，纯静态"
+          readelf -d "$BIN" 2>/dev/null | head -5 || echo "（无动态段，符合预期）"
+
+      - name: 打包（内核 + ui）
+        run: |
+          BIN=src/target/aarch64-unknown-linux-musl/release/agent2api-server
+          rm -rf dist && mkdir -p dist/pkg
+          cp "$BIN" dist/pkg/agent2api-server
+          chmod 755 dist/pkg/agent2api-server
+          # ui/ 在仓库根；服务端靠 AGENT2API_UI_DIR 或可执行文件旁的 ui/ 找它
+          if [ -d src/ui ]; then cp -r src/ui dist/pkg/ui; fi
+          cp dist/pkg/agent2api-server dist/agent2api-server-aarch64-musl
+          tar czf dist/agent2api-server-aarch64-musl.tar.gz -C dist/pkg .
+          ls -lh dist/
+
+      - name: 上传产物
+        uses: actions/upload-artifact@v4
+        with:
+          name: agent2api-static-musl
+          path: |
+            dist/agent2api-server-aarch64-musl
+            dist/agent2api-server-aarch64-musl.tar.gz
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: 发布到 Release（可选）
+        if: inputs.release_tag != ''
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="${{ inputs.release_tag }}"
+          gh release view "$TAG" >/dev/null 2>&1 || \
+            gh release create "$TAG" --title "$TAG" --notes "静态 musl 构建（aarch64）"
+          gh release upload "$TAG" \
+            dist/agent2api-server-aarch64-musl \
+            dist/agent2api-server-aarch64-musl.tar.gz \
+            --clobber
+
+  # ── 可选：产出 cdylib（.so）────────────────────────────────────
+  build-so:
+    name: cdylib aarch64-musl (.so)
+    if: inputs.make_so
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+
+    steps:
+      - name: 检出
+        uses: actions/checkout@v4
+
+      - name: 装 Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-unknown-linux-musl
+
+      - name: 装 zig
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends xz-utils curl
+          ZIG_VER=0.13.0
+          curl -sSL -o /tmp/zig.tar.xz \
+            "https://ziglang.org/download/${ZIG_VER}/zig-linux-x86_64-${ZIG_VER}.tar.xz"
+          sudo tar xJf /tmp/zig.tar.xz -C /opt
+          sudo ln -sf /opt/zig-linux-x86_64-${ZIG_VER}/zig /usr/local/bin/zig
+          zig version
+
+      - name: 装 cargo-zigbuild
+        run: cargo install --locked cargo-zigbuild
+
+      - name: 缓存 cargo
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: ${{ runner.os }}-x86-aarch64-musl-so-${{ hashFiles('**/Cargo.lock') }}
+          restore-keys: ${{ runner.os }}-x86-aarch64-musl-so-
+
+      - name: 改成 cdylib
+        working-directory: src/desktop-tauri/src-tauri/server
+        run: |
+          python3 - <<'PY'
+          import pathlib
+          p = pathlib.Path('Cargo.toml')
+          t = p.read_text()
+          if 'crate-type' not in t:
+              t = t.replace('[lib]', '[lib]\ncrate-type = ["cdylib", "rlib"]', 1)
+              p.write_text(t)
+          print([l for l in t.split('\n') if 'crate-type' in l])
+          PY
+
+      - name: 编译 .so
+        working-directory: src/desktop-tauri/src-tauri/server
+        run: |
+          cargo zigbuild --release --target aarch64-unknown-linux-musl -p agent2api-server --lib 2>&1 | tail -30
+          find ../../../target/aarch64-unknown-linux-musl/release -maxdepth 1 -name '*.so' -exec ls -lh {} \;
+
+      - name: 上传 .so
+        uses: actions/upload-artifact@v4
+        with:
+          name: agent2api-cdylib
+          path: target/aarch64-unknown-linux-musl/release/*.so
+          if-no-files-found: warn
+

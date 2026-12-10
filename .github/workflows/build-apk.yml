@@ -1,0 +1,257 @@
+name: build-apk
+
+# ============================================================
+# 只允许手动触发。不要加 push / pull_request / tags / schedule。
+# 想构建就去 Actions 页面点 Run workflow。
+# ============================================================
+on:
+  workflow_dispatch:
+    inputs:
+      build_type:
+        description: '构建类型'
+        type: choice
+        required: true
+        default: 'release'
+        options:
+          - debug
+          - release
+      publish_release:
+        description: '发布到 Releases（需填 tag）'
+        type: boolean
+        required: false
+        default: true
+      release_tag:
+        description: '发布 tag，如 v1.0.0（留空只留 artifact）'
+        type: string
+        required: false
+        default: ''
+
+permissions:
+  contents: write
+
+env:
+  ANDROID_COMPILE_SDK: '37'
+  ANDROID_BUILD_TOOLS: '37.0.0'
+  ANDROID_NDK_VERSION: '30.0.16248370'
+  ANDROID_CMAKE_VERSION: '3.22.1'
+  # runner 自带 sdkmanager 偏旧，认不出 android-37 的新包名
+  CMDLINE_TOOLS_VERSION: '16111833'
+
+jobs:
+  build:
+    name: 构建 ${{ inputs.build_type }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    steps:
+      - name: 看磁盘
+        run: df -h / "$GITHUB_WORKSPACE"
+
+      - name: 检出代码
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: 装 JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      # 不用 android-actions/setup-android：runner 已预装 SDK，
+      # 那个 action 还会再下一份 cmdline-tools，实测多花 10–15 秒，
+      # 而且上次就是它直接把 job 搞挂了。
+      - name: 接受 SDK 许可
+        run: |
+          SDK="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+          OLD_SDKM="$(find "$SDK/cmdline-tools" -maxdepth 3 -name sdkmanager -type f 2>/dev/null | head -1)"
+          echo "using $OLD_SDKM"
+          yes | "$OLD_SDKM" --sdk_root="$SDK" --licenses || true
+          ls "$SDK/licenses" || true
+
+      - name: 升级 cmdline-tools
+        run: |
+          SDK="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+          echo "ANDROID_SDK=$SDK"
+          rm -rf "$SDK/cmdline-tools/latest"
+          mkdir -p "$SDK/cmdline-tools"
+          curl -fsSL -o /tmp/cmdline-tools.zip \
+            "https://dl.google.com/android/repository/commandlinetools-linux-${CMDLINE_TOOLS_VERSION}_latest.zip"
+          unzip -q /tmp/cmdline-tools.zip -d /tmp/cmdline-tools-unzip
+          mv /tmp/cmdline-tools-unzip/cmdline-tools "$SDK/cmdline-tools/latest"
+          rm -rf /tmp/cmdline-tools.zip /tmp/cmdline-tools-unzip
+          echo "$SDK/cmdline-tools/latest/bin" >> "$GITHUB_PATH"
+
+      - name: 装 SDK / NDK / CMake
+        run: |
+          set -u
+          SDK="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+          export ANDROID_SDK_ROOT="$SDK" ANDROID_HOME="$SDK"
+          SDKM="$SDK/cmdline-tools/latest/bin/sdkmanager"
+          echo "sdkmanager: $SDKM"
+
+          # 新包名是 android-37.0，旧的是 android-37。不做文本探测，
+          # 直接逐个试，装完看目录存在与否。
+          umask 022
+          for pkg in \
+            "platforms;android-${ANDROID_COMPILE_SDK}.0" \
+            "platforms;android-${ANDROID_COMPILE_SDK}"; do
+            echo "==> try $pkg"
+            "$SDKM" --sdk_root="$SDK" --install "$pkg" || echo "skip $pkg"
+            if [ -d "$SDK/platforms/android-${ANDROID_COMPILE_SDK}" ] || \
+               ls -d "$SDK"/platforms/android-${ANDROID_COMPILE_SDK}.* > /dev/null 2>&1; then
+              echo "platform for API ${ANDROID_COMPILE_SDK} present"
+              break
+            fi
+          done
+
+          echo "==> build-tools / ndk / cmake"
+          "$SDKM" --sdk_root="$SDK" --install \
+            "build-tools;${ANDROID_BUILD_TOOLS}" \
+            "ndk;${ANDROID_NDK_VERSION}" \
+            "cmake;${ANDROID_CMAKE_VERSION}" \
+            "platform-tools"
+
+          # ★ AGP 按 compileSdk 数值找 platforms/android-37，
+          #   但新包会落成 android-37.0，必须补软链
+          if [ ! -d "$SDK/platforms/android-${ANDROID_COMPILE_SDK}" ]; then
+            echo "platforms 目录："; ls "$SDK/platforms" || true
+            for cand in "$SDK"/platforms/android-${ANDROID_COMPILE_SDK}.*; do
+              [ -d "$cand" ] || continue
+              ln -sfn "$(basename "$cand")" "$SDK/platforms/android-${ANDROID_COMPILE_SDK}"
+              echo "软链 android-${ANDROID_COMPILE_SDK} -> $(basename "$cand")"
+              break
+            done
+          fi
+          test -d "$SDK/platforms/android-${ANDROID_COMPILE_SDK}"
+
+          echo "ANDROID_NDK_HOME=$SDK/ndk/${ANDROID_NDK_VERSION}" >> "$GITHUB_ENV"
+          echo "ANDROID_NDK_ROOT=$SDK/ndk/${ANDROID_NDK_VERSION}" >> "$GITHUB_ENV"
+          ls "$SDK/platforms" "$SDK/build-tools" || true
+          df -h "$GITHUB_WORKSPACE" || true
+
+      - name: 配 Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: 生成 local.properties
+        run: |
+          SDK="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+          printf 'sdk.dir=%s\n' "$SDK" > local.properties
+          cat local.properties
+
+      # ── 签名 ──
+      - name: 还原签名文件
+        if: inputs.build_type == 'release'
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+        run: |
+          if [ -z "$KEYSTORE_BASE64" ]; then
+            echo "::error::缺少 KEYSTORE_BASE64"
+            exit 1
+          fi
+          echo "$KEYSTORE_BASE64" | base64 -d > "$GITHUB_WORKSPACE/release.jks"
+          keytool -list -keystore "$GITHUB_WORKSPACE/release.jks" \
+            -storepass "${KEYSTORE_PASSWORD:-zazx1111}" | head -5
+          echo "KEYSTORE_PATH=$GITHUB_WORKSPACE/release.jks" >> "$GITHUB_ENV"
+
+      - name: 构建
+        env:
+          CMAKE_BUILD_PARALLEL_LEVEL: '2'
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          chmod +x gradlew || true
+          nproc; free -h
+          if [ "${{ inputs.build_type }}" = "debug" ]; then
+            ./gradlew --stacktrace --no-daemon assembleDebug -x lint
+          else
+            ./gradlew --stacktrace --no-daemon assembleRelease -x lint -x lintVitalRelease
+          fi
+
+      - name: 收集与校验产物
+        id: apk
+        run: |
+          mkdir -p dist
+          find app/build/outputs/apk -name '*.apk' -exec cp -v {} dist/ \;
+          ls -lh dist
+
+          APK=$(ls dist/*.apk 2>/dev/null | head -1)
+          [ -n "$APK" ] || { echo "::error::没有产物"; exit 1; }
+
+          # 内核必须在包里，否则装上会提示「没有检测到内核文件」
+          unzip -l "$APK" | grep -q "lib/arm64-v8a/liba2acore.so" \
+            || { echo "::error::APK 里没有内核 liba2acore.so"; exit 1; }
+          echo "✓ 内核已打入"
+
+          BT="${ANDROID_HOME:-$ANDROID_SDK_ROOT}/build-tools/${ANDROID_BUILD_TOOLS}"
+          "$BT/apksigner" verify --print-certs "$APK" 2>&1 | head -8 || true
+
+          VER=$(grep -oP 'versionName\s+"\K[^"]+' app/build.gradle | head -1 || echo 1.0)
+          OUT="agent2api-local-${VER}-${{ inputs.build_type }}.apk"
+          cp "$APK" "$OUT"
+          cd dist && sha256sum *.apk > SHA256SUMS.txt && cat SHA256SUMS.txt
+
+          echo "name=$OUT" >> "$GITHUB_OUTPUT"
+          echo "size=$(du -h "$OUT" | cut -f1)" >> "$GITHUB_OUTPUT"
+
+      - name: 上传 artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: agent2api-local-${{ inputs.build_type }}
+          path: |
+            ${{ steps.apk.outputs.name }}
+            dist/SHA256SUMS.txt
+          retention-days: 30
+
+      - name: 发布 Release
+        if: inputs.publish_release && inputs.release_tag != ''
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ inputs.release_tag }}
+          name: Agent2API Local ${{ inputs.release_tag }}
+          body: |
+            ## Agent2API Local ${{ inputs.release_tag }}
+
+            把 [Agent2API](https://github.com/aimod-cc/Agent2API) AI 网关装进手机。
+            无需 root、无需 Shizuku、无需 Termux。
+
+            ### 这个 APK
+
+            | 项 | 值 |
+            | --- | --- |
+            | 内核 | 静态 musl 编译，`execve` 直接跑，无动态依赖 |
+            | 签名 | `CN=Modder Hub` |
+            | R8 | 未开启 |
+            | lint | 未开启 |
+            | 架构 | arm64-v8a |
+
+            ### 安装
+
+            ```bash
+            adb install -r ${{ steps.apk.outputs.name }}
+            ```
+
+            打开后等状态变「运行中」，主页有：
+
+            ```
+            接口前缀    http://127.0.0.1:3188/v1
+            API 密钥    sk-a2a-xxxxxxxx
+            ```
+
+            填进任何 OpenAI 兼容客户端即可。
+
+            ### 已知限制
+
+            - 仅 arm64
+            - DNS 固定公共解析（223.5.5.5 等），内网域名解析不了
+            - 自动更新已关闭
+
+            文档见 [docs/](https://github.com/${{ github.repository }}/tree/main/docs)
+          files: |
+            ${{ steps.apk.outputs.name }}
+            dist/SHA256SUMS.txt
+          draft: false
+          prerelease: false
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
